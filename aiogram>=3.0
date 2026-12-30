@@ -1,0 +1,98 @@
+aiogram>=3.0
+import asyncio
+import base64
+import json
+import os
+import uuid
+
+from aiogram import Bot, Dispatcher
+from aiogram.filters import CommandStart
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
+    Message,
+    WebAppInfo,
+)
+
+
+def encode_payload(data: dict) -> str:
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def build_gift_url(base_url: str, title: str, wish: str, msg: str, letters: str) -> str:
+    payload = encode_payload(
+        {
+            "title": title,
+            "wish": wish,
+            "msg": msg,
+            "letters": letters,
+        }
+    )
+    sep = "&" if "?" in base_url else "?"
+    return f"{base_url}{sep}d={payload}"
+
+
+async def main() -> None:
+    token = os.environ["BOT_TOKEN"]
+    base_url = os.environ.get(
+        "WEBAPP_BASE_URL",
+        "https://t55752-hub.github.io/gift-page13/gift.html",
+    ).strip()
+
+    bot = Bot(token=token)
+    dp = Dispatcher()
+
+    @dp.message(CommandStart())
+    async def cmd_start(message: Message) -> None:
+        url = build_gift_url(
+            base_url=base_url,
+            title="Подарунок",
+            wish="Хай усе задумане збудеться",
+            msg="Тримай міні-подарунок",
+            letters="♥✦★",
+        )
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="Відкрити подарунок", web_app=WebAppInfo(url=url))]
+            ]
+        )
+        await message.answer(
+            "Напиши `@твій_бот` у будь-якому чаті, щоб надіслати подарунок інлайн, або відкрий тест нижче:",
+            reply_markup=kb,
+        )
+
+    @dp.inline_query()
+    async def on_inline_query(query: InlineQuery) -> None:
+        text = (query.query or "").strip()
+        wish = text if text else "Хай усе задумане збудеться"
+        url = build_gift_url(
+            base_url=base_url,
+            title="Подарунок",
+            wish=wish,
+            msg="Відкрий анімацію",
+            letters="♥✦★",
+        )
+        result = InlineQueryResultArticle(
+            id=str(uuid.uuid4()),
+            title="Надіслати анімаційний подарунок",
+            description=wish,
+            input_message_content=InputTextMessageContent(
+                message_text=f"Подарунок: {wish}\n{url}"
+            ),
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="Відкрити", web_app=WebAppInfo(url=url))]
+                ]
+            ),
+        )
+        await query.answer([result], cache_time=1, is_personal=True)
+
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
